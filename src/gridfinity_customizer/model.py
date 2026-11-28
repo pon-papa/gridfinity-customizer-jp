@@ -9,6 +9,7 @@ ShapeMode = Literal["box", "tile", "baseplate_only"]
 DimensionInputMode = Literal["millimeters", "units_plus_mm"]
 StructureProfile = Literal["lightweight", "robust", "custom"]
 BaseFrameStyle = Literal["lightweight", "robust"]
+GridBasis = Literal["requested", "finished"]
 GRID_PITCH_MM = 42.0
 
 
@@ -48,6 +49,15 @@ class GenerationSettings:
     corner_radius_mm: float = 4.0
     min_partial_cell_mm: float = 12.0
 
+    # Where the 42 mm grid is laid out.
+    #   "requested": on the size before the clearance is taken off, so whole-unit
+    #                sizes give standard 42 mm cells (feet 41.5 mm at the top);
+    #                the clearance is only trimmed from the outside.
+    #   "finished":  v1.2.1 and earlier.  The grid is laid out on the finished
+    #                size, so e.g. 4U becomes 42+42+42+41.6.
+    # The robust base frame always uses "finished" (see effective_grid_basis).
+    grid_basis: GridBasis = "requested"
+
     # First-layer anti-warp anchors used by the user's lightweight base frames.
     anti_warp_ears: bool = True
     ear_thickness_mm: float = 0.20
@@ -73,6 +83,22 @@ class GenerationSettings:
         return self.depth_mm
 
     @property
+    def effective_grid_basis(self) -> GridBasis:
+        # The robust (v1.1.5) frame is kept exactly as printed before: its thin
+        # top lip would be cut away if its sockets followed the standard grid.
+        if self.base_frame_style == "robust":
+            return "finished"
+        return self.grid_basis
+
+    @property
+    def grid_width_mm(self) -> float:
+        return self.requested_width_mm if self.effective_grid_basis == "requested" else self.finished_width_mm
+
+    @property
+    def grid_depth_mm(self) -> float:
+        return self.requested_depth_mm if self.effective_grid_basis == "requested" else self.finished_depth_mm
+
+    @property
     def finished_width_mm(self) -> float:
         return self.requested_width_mm - self.clearance_total_mm
 
@@ -89,6 +115,8 @@ class GenerationSettings:
             raise ValueError("構造プロファイルが不正です。")
         if self.base_frame_style not in ("lightweight", "robust"):
             raise ValueError("ベースフレーム形式が不正です。")
+        if self.grid_basis not in ("requested", "finished"):
+            raise ValueError("格子の基準が不正です。")
         if self.dimension_input_mode == "units_plus_mm":
             if isinstance(self.width_units, bool) or int(self.width_units) != self.width_units or self.width_units < 0:
                 raise ValueError("横幅のユニット数は0以上の整数にしてください。")
@@ -151,6 +179,9 @@ class GenerationSettings:
         copied.setdefault("ear_thickness_mm", 0.20)
         copied.setdefault("ear_width_mm", 3.0)
         copied.setdefault("ear_length_mm", 13.0)
+        # Presets saved before the grid fix keep the v1.2.1 grid so that a
+        # re-export reproduces what was printed from them.
+        copied.setdefault("grid_basis", "finished")
         return cls(**copied)
 
     def output_path(self) -> Path:

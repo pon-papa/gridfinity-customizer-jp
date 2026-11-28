@@ -44,4 +44,4 @@ AI（MCP クライアント）や自動化から使いたい場合だけ、別�
 - 生成は画面と同じ処理です。プリセットは読むだけで、同じ名前のファイルは
   `overwrite` を指定しない限り上書きしません
 
-試験: `.venv\Scripts\python.exe -B tests\test_tooldock_cli.py`
+試験: `.venv\Scripts\python.exe -B tests\test_tooldock_cli.py` / `.venv\Scripts\python.exe -B tests\test_grid_basis.py`

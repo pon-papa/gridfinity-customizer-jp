@@ -90,6 +90,7 @@ class App(tk.Tk):
         self.structure_profile_var = tk.StringVar(value="軽量・共有シリーズ準拠")
         self.base_frame_style_var = tk.StringVar(value="軽量シリーズ（細枠）")
         self.anti_warp_ears_var = tk.BooleanVar(value=True)
+        self.grid_standard_var = tk.BooleanVar(value=True)
         self.clearance_var = tk.StringVar(value="0.4")
         self.wall_thickness_var = tk.StringVar(value="1.9")
         self.floor_thickness_var = tk.StringVar(value="0.225")
@@ -196,8 +197,10 @@ class App(tk.Tk):
         self.base_style_combo.bind("<<ComboboxSelected>>", lambda e: self._base_style_selected())
         self.ears_check = ttk.Checkbutton(walls, text="四隅にはがれ防止耳を付ける（軽量ベース・初層のみ）", variable=self.anti_warp_ears_var)
         self.ears_check.grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        self.grid_check = ttk.Checkbutton(walls, text="格子を標準位置にする（クリアランス前の寸法で42 mmごとに区切る）", variable=self.grid_standard_var)
+        self.grid_check.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
-        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。", foreground="#444").grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。\n　格子のチェックを外すと、v1.2.1以前と同じ格子になります（しっかり版は常にこちら）。", foreground="#444").grid(row=6, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
         dims = ttk.LabelFrame(middle, text="詳細寸法", padding=10)
         dims.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
@@ -389,6 +392,7 @@ class App(tk.Tk):
     def _base_style_selected(self):
         lightweight = BASE_FRAME_STYLES[self.base_frame_style_var.get()] == "lightweight"
         self.ears_check.configure(state="normal" if lightweight else "disabled")
+        self.grid_check.configure(state="normal" if lightweight else "disabled")
         if not lightweight:
             self.anti_warp_ears_var.set(False)
 
@@ -426,6 +430,7 @@ class App(tk.Tk):
             floor_thickness_mm=float(self.floor_thickness_var.get()), corner_radius_mm=float(self.corner_radius_var.get()),
             min_partial_cell_mm=float(self.min_partial_var.get()),
             anti_warp_ears=self.anti_warp_ears_var.get(),
+            grid_basis="requested" if self.grid_standard_var.get() else "finished",
             ear_thickness_mm=float(self.ear_thickness_var.get()), ear_width_mm=float(self.ear_width_var.get()),
             ear_length_mm=float(self.ear_length_var.get()), generate_baseplate=self.baseplate_var.get(),
             export_3mf=self.export_3mf.get(), export_stl=self.export_stl.get(), export_step=self.export_step.get(),
@@ -454,6 +459,7 @@ class App(tk.Tk):
             self.structure_profile_var.set(STRUCTURE_PROFILE_LABEL.get(s.structure_profile, "カスタム"))
             self.base_frame_style_var.set(BASE_FRAME_STYLE_LABEL.get(s.base_frame_style, "しっかり版（太枠）"))
             self.anti_warp_ears_var.set(s.anti_warp_ears)
+            self.grid_standard_var.set(s.grid_basis == "requested")
             self.clearance_var.set(str(s.clearance_total_mm))
             self.wall_thickness_var.set(str(s.wall_thickness_mm))
             self.floor_thickness_var.set(str(s.floor_thickness_mm))
@@ -526,6 +532,7 @@ class App(tk.Tk):
             self.queue.put(("log", f"完成外形: {settings.finished_width_mm:.3f} × {settings.finished_depth_mm:.3f} mm"))
             self.queue.put(("log", f"基準点: {ANCHOR_LABEL[settings.anchor]} / 形状: {MODE_LABEL[settings.shape_mode]}"))
             self.queue.put(("log", f"構造: {STRUCTURE_PROFILE_LABEL[settings.structure_profile]} / ベース: {BASE_FRAME_STYLE_LABEL[settings.base_frame_style]} / 耳: {'あり' if settings.anti_warp_ears else 'なし'}"))
+            self.queue.put(("log", "格子: " + ("標準位置（クリアランス前の寸法で区切る）" if settings.effective_grid_basis == "requested" else "v1.2.1以前の方式（完成寸法で区切る）")))
             models = generate_models(settings)
             self.queue.put(("log", json.dumps(models.summary["layout"], ensure_ascii=False)))
             paths = export_all(settings, models, lambda x: self.queue.put(("log", x)))

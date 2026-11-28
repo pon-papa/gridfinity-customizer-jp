@@ -47,6 +47,7 @@ ANCHORS = ("left_back", "right_back", "left_front", "right_front")
 DIMENSION_MODES = ("millimeters", "units_plus_mm")
 PROFILES = ("lightweight", "robust", "custom")
 BASE_FRAME_STYLES = ("lightweight", "robust")
+GRID_BASES = ("requested", "finished")
 # この入口で出せるのは、実機で検証した 3MF / STL だけ。
 # STEP は画面からは出せる（CadQuery があるとき）が、入口では未検証なので出さない。
 FORMATS = ("3mf", "stl")
@@ -96,7 +97,7 @@ GENERATE_KEYS = {"name", "output_folder", "shape", "dimension_input_mode", "widt
                  "anchor", "wall_back", "wall_right", "wall_front", "wall_left",
                  "structure_profile", "base_frame_style", "clearance_total_mm", "wall_thickness_mm",
                  "floor_thickness_mm", "corner_radius_mm", "min_partial_cell_mm", "anti_warp_ears",
-                 "ear_thickness_mm", "ear_width_mm", "ear_length_mm", "generate_baseplate",
+                 "ear_thickness_mm", "ear_width_mm", "ear_length_mm", "grid_basis", "generate_baseplate",
                  "formats", "overwrite"}
 PRESET_KEYS = {"preset", "output_folder", "overwrite"}
 
@@ -129,8 +130,10 @@ def capabilities(args: dict) -> dict:
                                   "units_plus_mm": "ユニット数＋追加 mm（1U = 42 mm）"},
         "structure_profiles": {k: dict(v) for k, v in PROFILE_DEFAULTS.items()},
         "base_frame_styles": list(BASE_FRAME_STYLES),
+        "grid_bases": {"requested": "クリアランス前の寸法で42 mm格子を切る（標準位置・既定）",
+                       "finished": "v1.2.1以前の方式（完成寸法で格子を切る）"},
         "height_presets_mm": list(HEIGHT_PRESETS_MM),
-        "defaults": dict(COMMON_DEFAULTS, structure_profile="lightweight", formats=["3mf"]),
+        "defaults": dict(COMMON_DEFAULTS, structure_profile="lightweight", grid_basis="requested", formats=["3mf"]),
         "limits": {k: list(v) for k, v in LIMITS.items()},
         "connector_limits": list(CONNECTOR_LIMIT),
         "formats": formats,
@@ -142,6 +145,8 @@ def capabilities(args: dict) -> dict:
                     "<name>_validation.json", "<name>_layout.svg"],
         "notes": ["外周クリアランスは、指定した全体寸法から差し引いて完成寸法になる",
                   "旧版（v1.1.5 以前）のプリセットは、しっかり版として読み込まれる",
+                  "grid_basis の無い旧プリセットは、v1.2.1以前の格子（finished）で読み込まれる",
+                  "しっかり版（robust）のベースフレームでは、格子は常に finished",
                   "connector_limits の上限はこの入口だけの制限（アプリ本体には上限なし）",
                   "STEP はこの入口では出力しない（未検証）。画面からは CadQuery があれば出せる"],
     }
@@ -255,6 +260,9 @@ def _settings_from_arguments(args: dict) -> tuple[GenerationSettings, list[str]]
     generate_baseplate = _flag(args, "generate_baseplate", COMMON_DEFAULTS["generate_baseplate"])
     if shape == "baseplate_only" and not generate_baseplate:
         raise CliError("invalid_arguments", "baseplate_only ではベースフレームを必ず作ります（generate_baseplate は true）。")
+    grid_basis = _choice(args, "grid_basis", GRID_BASES, "requested")
+    if grid_basis == "requested" and base_style == "robust" and "grid_basis" in args:
+        notes.append("しっかり版のベースフレームでは、格子は v1.2.1 以前の方式（finished）のままです。")
     walls = WallSettings(**{side: _flag(args, f"wall_{side}", True)
                             for side in ("back", "right", "front", "left")})
     if shape != "box" and any(f"wall_{s}" in args for s in ("back", "right", "front", "left")):
@@ -274,7 +282,7 @@ def _settings_from_arguments(args: dict) -> tuple[GenerationSettings, list[str]]
         floor_thickness_mm=_number(args, "floor_thickness_mm", pd["floor_thickness_mm"]),
         corner_radius_mm=_number(args, "corner_radius_mm", pd["corner_radius_mm"]),
         min_partial_cell_mm=_number(args, "min_partial_cell_mm", COMMON_DEFAULTS["min_partial_cell_mm"]),
-        anti_warp_ears=ears,
+        anti_warp_ears=ears, grid_basis=grid_basis,
         ear_thickness_mm=_number(args, "ear_thickness_mm", COMMON_DEFAULTS["ear_thickness_mm"]),
         ear_width_mm=_number(args, "ear_width_mm", COMMON_DEFAULTS["ear_width_mm"]),
         ear_length_mm=_number(args, "ear_length_mm", COMMON_DEFAULTS["ear_length_mm"]),
@@ -380,6 +388,7 @@ def _produce(settings: GenerationSettings, folder: Path, overwrite: bool, notes:
         "structure_profile": settings.structure_profile,
         "base_frame_style": settings.base_frame_style,
         "anti_warp_ears": settings.anti_warp_ears,
+        "grid_basis": settings.effective_grid_basis,
         "notes": notes,
         "version": __version__,
         "elapsed_s": round(time.time() - started, 2),

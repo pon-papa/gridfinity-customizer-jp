@@ -145,7 +145,11 @@ def _build_lightweight_baseframe_step(cq, settings: GenerationSettings, cells: l
         if min(ow, od, iwc, idc) <= 0.1:
             continue
         orad = _cell_radius(ow, od)
-        irad = max(0.2, orad - (LIGHT_INNER_RAIL_INSET - LIGHT_INNER_RAIL_OUTSET) / 2.0)
+        if settings.effective_grid_basis == "requested":
+            # Same as the mesh generator: match the foot's middle step (R1.85).
+            irad = max(0.2, _cell_radius(cell.width, cell.depth) - LIGHT_INNER_RAIL_INSET / 2.0)
+        else:
+            irad = max(0.2, orad - (LIGHT_INNER_RAIL_INSET - LIGHT_INNER_RAIL_OUTSET) / 2.0)
         parts.append(_ring_prism(cq, ow, od, orad, iwc, idc, irad, LIGHT_LOWER_MERGE_Z, 0.0, cell.x, cell.y))
 
     z = LIGHT_LOWER_MERGE_Z
@@ -183,7 +187,12 @@ def _build_lightweight_baseframe_step(cq, settings: GenerationSettings, cells: l
             vertical = cq.Workplane("XY").box(width, length, h, centered=(True, True, False)).translate((x0, y0 + y_side * length / 2, 0))
             parts.append(horizontal.union(vertical))
 
-    return _union(parts)
+    frame = _union(parts)
+    if settings.effective_grid_basis == "requested":
+        # The grid is laid out before the clearance is taken off; trim the
+        # frame back to the finished outline, as the mesh generator does.
+        frame = frame.intersect(_rounded_prism(cq, w, d, LIGHT_BASEFRAME_HEIGHT + 0.2, outer_r, -0.1))
+    return frame
 
 
 def build_baseplate_step(settings: GenerationSettings, cells: list[Cell], xs, ys):

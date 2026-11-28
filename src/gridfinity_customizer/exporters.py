@@ -11,8 +11,7 @@ from xml.etree import ElementTree as ET
 import numpy as np
 import trimesh
 
-from .generator import GeneratedModels
-from .layout import build_cells
+from .generator import GeneratedModels, layout_cells
 from .model import GenerationSettings
 from .step_export import build_baseplate_step, build_container_step, export_step
 
@@ -360,7 +359,7 @@ def export_all(settings: GenerationSettings, models: GeneratedModels, log=lambda
             written.append(p)
 
     if settings.export_step:
-        cells, xs, ys = build_cells(settings.finished_width_mm, settings.finished_depth_mm, settings.anchor)
+        cells, xs, ys = layout_cells(settings)
         if models.container is not None:
             log("STEP用BREPを生成しています…")
             shape = build_container_step(settings, cells)
@@ -389,7 +388,8 @@ def export_all(settings: GenerationSettings, models: GeneratedModels, log=lambda
 
 
 def make_layout_svg(settings: GenerationSettings) -> str:
-    cells, _, _ = build_cells(settings.finished_width_mm, settings.finished_depth_mm, settings.anchor)
+    cells, _, _ = layout_cells(settings)
+    half_w, half_d = settings.finished_width_mm / 2, settings.finished_depth_mm / 2
     scale = min(700 / settings.finished_width_mm, 500 / settings.finished_depth_mm)
     margin = 55
     wpx = settings.finished_width_mm * scale
@@ -401,12 +401,18 @@ def make_layout_svg(settings: GenerationSettings) -> str:
         f'<text x="{margin}" y="28" font-family="sans-serif" font-size="16">{safe_name(settings.name)} / 基準点: {settings.anchor}</text>',
     ]
     for c in cells:
-        x = margin + (c.x - c.width/2 + settings.finished_width_mm/2)*scale
+        # 外周のセルは完成外形で切って描く（格子はクリアランス前の寸法にあるため）。
+        left, right = max(c.x - c.width/2, -half_w), min(c.x + c.width/2, half_w)
+        front, back = max(c.y - c.depth/2, -half_d), min(c.y + c.depth/2, half_d)
+        if right - left <= 1e-9 or back - front <= 1e-9:
+            continue
+        x = margin + (left + half_w)*scale
         # SVGは下向きY。奥を上に表示。
-        y = margin + (settings.finished_depth_mm/2 - (c.y + c.depth/2))*scale
+        y = margin + (half_d - back)*scale
+        cw, cd = right - left, back - front
         dash = ' stroke-dasharray="5 3"' if c.is_partial else ''
-        parts.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{c.width*scale:.2f}" height="{c.depth*scale:.2f}" fill="none" stroke="black" stroke-width="1.2"{dash}/>')
-        parts.append(f'<text x="{x+c.width*scale/2:.2f}" y="{y+c.depth*scale/2:.2f}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="12">{c.width:.1f}×{c.depth:.1f}</text>')
+        parts.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{cw*scale:.2f}" height="{cd*scale:.2f}" fill="none" stroke="black" stroke-width="1.2"{dash}/>')
+        parts.append(f'<text x="{x+cw*scale/2:.2f}" y="{y+cd*scale/2:.2f}" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" font-size="12">{c.width:.1f}×{c.depth:.1f}</text>')
     parts.extend([
         f'<text x="{margin-8}" y="{margin-12}" text-anchor="end" font-family="sans-serif" font-size="13">奥</text>',
         f'<text x="{margin-8}" y="{margin+hpx+18}" text-anchor="end" font-family="sans-serif" font-size="13">手前</text>',

@@ -70,6 +70,8 @@
           "ear_thickness_mm": {"type": "number", "minimum": 0.12, "maximum": 1, "default": 0.2},
           "ear_width_mm": {"type": "number", "minimum": 1, "maximum": 8, "default": 3.0},
           "ear_length_mm": {"type": "number", "minimum": 3, "maximum": 25, "default": 13.0},
+          "grid_basis": {"type": "string", "enum": ["requested", "finished"], "default": "requested",
+                         "description": "格子の基準。requested=クリアランス前の寸法で42 mm格子を切る（標準位置）。finished=v1.2.1以前の方式。しっかり版ベースフレームでは常に finished"},
           "generate_baseplate": {"type": "boolean", "default": true, "description": "対応するベースフレームも作る"},
           "formats": {"type": "array", "items": {"type": "string", "enum": ["3mf", "stl"]}, "default": ["3mf"],
                       "description": "検証済みの 3MF / STL。STEP はこの入口では出力しない"},

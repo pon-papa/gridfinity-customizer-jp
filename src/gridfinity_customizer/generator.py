@@ -46,6 +46,30 @@ class GeneratedModels:
     summary: dict
 
 
+def layout_cells(settings: GenerationSettings):
+    """Cells of the 42 mm grid, laid out on settings.effective_grid_basis.
+
+    The grid and the finished outline share the same centre, so with the
+    "requested" basis the outermost cells reach clearance/2 past the finished
+    outline.  Feet stay inside it (a full foot is 41.5 mm and the outline of a
+    1U box 41.6 mm); the base frame is clipped to it.
+    """
+    return build_cells(settings.grid_width_mm, settings.grid_depth_mm, settings.anchor)
+
+
+def _finished_outline(settings: GenerationSettings):
+    # With the v1.2.1 grid every cell already lies inside the outline; skip the
+    # clip there so that old presets give byte-identical meshes.
+    if settings.effective_grid_basis == "finished":
+        return None
+    w, d = settings.finished_width_mm, settings.finished_depth_mm
+    return rounded_rectangle(w, d, min(4.0, w / 2 - 0.02, d / 2 - 0.02))
+
+
+def _clip(geometry, outline):
+    return geometry if outline is None else geometry.intersection(outline)
+
+
 def _cell_radius(width: float, depth: float) -> float:
     return min(4.0, max(0.8, min(width, depth) / 4.0))
 
@@ -173,7 +197,7 @@ def _generate_robust_baseframe(settings: GenerationSettings, cells: list[Cell]) 
 # ---------------------------------------------------------------------------
 # Lightweight base frame based on the supplied simple-series STL files
 # ---------------------------------------------------------------------------
-def _rounded_ring_polygon(cell: Cell, outer_inset: float, inner_inset: float):
+def _rounded_ring_polygon(cell: Cell, outer_inset: float, inner_inset: float, inner_radius: float | None = None):
     ow = cell.width - outer_inset
     od = cell.depth - outer_inset
     iw = cell.width - inner_inset
@@ -181,12 +205,29 @@ def _rounded_ring_polygon(cell: Cell, outer_inset: float, inner_inset: float):
     if ow <= 0.1 or od <= 0.1 or iw <= 0.1 or idp <= 0.1:
         return None
     outer_r = min(_cell_radius(ow, od), ow / 2 - 0.02, od / 2 - 0.02)
-    # Offsetting a rounded rectangle inward reduces both size and radius.
-    inset_each_side = max(0.0, (inner_inset - outer_inset) / 2.0)
-    inner_r = max(0.2, min(outer_r - inset_each_side, iw / 2 - 0.02, idp / 2 - 0.02))
+    if inner_radius is None:
+        # Offsetting a rounded rectangle inward reduces both size and radius.
+        inset_each_side = max(0.0, (inner_inset - outer_inset) / 2.0)
+        inner_radius = outer_r - inset_each_side
+    inner_r = max(0.2, min(inner_radius, iw / 2 - 0.02, idp / 2 - 0.02))
     outer = rounded_rectangle(ow, od, outer_r, cx=cell.x, cy=cell.y, resolution=10)
     inner = rounded_rectangle(iw, idp, inner_r, cx=cell.x, cy=cell.y, resolution=10)
     return outer.difference(inner)
+
+
+def _inner_rail_opening_radius(settings: GenerationSettings, cell: Cell) -> float | None:
+    """Corner radius of the opening of the lower inner rail.
+
+    v1.2.1 derived it from the rail's outer edge (3.18 mm for a full cell),
+    rounder than the middle step of the foot (37.2 mm, R1.85), so each foot
+    corner overlapped the rail by about 1.3 mm2.  The opening now uses the
+    radius of the sloped layer directly above it (R1.85 for a full cell), which
+    gives the foot an even 0.25 mm all round.  Kept as before for the v1.2.1
+    grid so that old presets reproduce what was printed.
+    """
+    if settings.effective_grid_basis == "finished":
+        return None
+    return _cell_radius(cell.width, cell.depth) - LIGHT_INNER_RAIL_INSET / 2.0
 
 
 def _lightweight_lower_rails(settings: GenerationSettings, cells: list[Cell]) -> list[trimesh.Trimesh]:
@@ -205,14 +246,16 @@ def _lightweight_lower_rails(settings: GenerationSettings, cells: list[Cell]) ->
 
     inner_rail_parts = [
         p for cell in cells
-        if (p := _rounded_ring_polygon(cell, LIGHT_INNER_RAIL_OUTSET, LIGHT_INNER_RAIL_INSET)) is not None
+        if (p := _rounded_ring_polygon(cell, LIGHT_INNER_RAIL_OUTSET, LIGHT_INNER_RAIL_INSET,
+                                       _inner_rail_opening_radius(settings, cell))) is not None
     ]
     if inner_rail_parts:
-        meshes.extend(extrude_geometry(unary_union(inner_rail_parts), 0.0, LIGHT_LOWER_MERGE_Z))
+        rails = _clip(unary_union(inner_rail_parts), _finished_outline(settings))
+        meshes.extend(extrude_geometry(rails, 0.0, LIGHT_LOWER_MERGE_Z))
     return meshes
 
 
-def _lightweight_upper_layers(cells: list[Cell]) -> list[trimesh.Trimesh]:
+def _lightweight_upper_layers(cells: list[Cell], outline=None) -> list[trimesh.Trimesh]:
     """Build the sloped upper socket as thin, fused manufacturing layers.
 
     The reference STL uses a continuous slope.  A 0.10 mm staircase is below
@@ -234,7 +277,7 @@ def _lightweight_upper_layers(cells: list[Cell]) -> list[trimesh.Trimesh]:
             if (p := _rounded_ring_polygon(cell, 0.0, inset)) is not None
         ]
         if parts:
-            meshes.extend(extrude_geometry(unary_union(parts), z, z1))
+            meshes.extend(extrude_geometry(_clip(unary_union(parts), outline), z, z1))
         z = z1
     return meshes
 
@@ -297,12 +340,12 @@ def _lightweight_ears(settings: GenerationSettings, cells: list[Cell]) -> list[t
             parts.append(ear)
     if not parts:
         return []
-    return extrude_geometry(unary_union(parts), 0.0, settings.ear_thickness_mm)
+    return extrude_geometry(_clip(unary_union(parts), _finished_outline(settings)), 0.0, settings.ear_thickness_mm)
 
 
 def _generate_lightweight_baseframe(settings: GenerationSettings, cells: list[Cell]) -> trimesh.Trimesh:
     meshes = _lightweight_lower_rails(settings, cells)
-    meshes.extend(_lightweight_upper_layers(cells))
+    meshes.extend(_lightweight_upper_layers(cells, _finished_outline(settings)))
     meshes.extend(_lightweight_ears(settings, cells))
     return concatenate(meshes)
 
@@ -315,7 +358,7 @@ def generate_baseplate(settings: GenerationSettings, cells: list[Cell], xs, ys) 
 
 def generate_models(settings: GenerationSettings) -> GeneratedModels:
     settings.validate()
-    cells, xs, ys = build_cells(settings.finished_width_mm, settings.finished_depth_mm, settings.anchor)
+    cells, xs, ys = layout_cells(settings)
     container = None
     baseplate = None
     if settings.shape_mode != "baseplate_only":
@@ -331,7 +374,8 @@ def generate_models(settings: GenerationSettings) -> GeneratedModels:
         "structure_profile": settings.structure_profile,
         "base_frame_style": settings.base_frame_style,
         "anti_warp_ears": settings.anti_warp_ears,
-        "layout": layout_summary(settings.finished_width_mm, settings.finished_depth_mm, settings.anchor),
+        "grid_basis": settings.effective_grid_basis,
+        "layout": layout_summary(settings.grid_width_mm, settings.grid_depth_mm, settings.anchor),
         "container": _mesh_summary(container),
         "baseplate": _mesh_summary(baseplate),
     }
