@@ -162,9 +162,12 @@ def _rib(dim: LidDimensions) -> trimesh.Trimesh:
 
 
 def generate_lid(settings: GenerationSettings, with_slit: bool) -> tuple[trimesh.Trimesh, dict]:
-    if settings.shape_mode != "box" or not all(
-            (settings.walls.back, settings.walls.right, settings.walls.front, settings.walls.left)):
+    # "lid_only" describes a four-walled box by definition; its wall switches
+    # are not used.
+    if settings.shape_mode == "box" and not settings.walls_complete:
         raise ValueError("フタは、四辺すべてに壁がある箱にだけ作れます。")
+    if settings.shape_mode not in ("box", "lid_only"):
+        raise ValueError("フタは、形状が「箱」か「フタのみ」のときだけ作れます。")
     dim = lid_dimensions(settings, with_slit)
     mesh = concatenate([_plate(dim), _rib(dim)])
     return mesh, dim.as_dict()

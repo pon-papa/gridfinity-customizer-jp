@@ -33,6 +33,7 @@ MODES = {
     "箱／トレー（壁を個別指定）": "box",
     "壁なしタイル／かさ上げ台": "tile",
     "ベースフレームのみ（格子枠）": "baseplate_only",
+    "フタのみ（この箱に合うフタ）": "lid_only",
 }
 MODE_LABEL = {v: k for k, v in MODES.items()}
 DIMENSION_MODES = {
@@ -216,7 +217,7 @@ class App(tk.Tk):
         self.lid_combo = ttk.Combobox(walls, textvariable=self.lid_mode_var, values=list(LID_MODES), state="readonly", width=24)
         self.lid_combo.grid(row=6, column=1, columnspan=3, sticky="ew", padx=(8, 0), pady=(8, 0))
 
-        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。\n　格子のチェックを外すと、v1.2.1以前と同じ格子になります（しっかり版は常にこちら）。\n　フタは四辺に壁がある箱にだけ作れます（天板の厚さ＝壁厚、表の縁は0.5 mmで丸めます）。", foreground="#444").grid(row=7, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。\n　格子のチェックを外すと、v1.2.1以前と同じ格子になります（しっかり版は常にこちら）。\n　フタは四辺に壁がある箱にだけ作れます（天板の厚さ＝壁厚、表の縁は0.5 mmで丸めます）。\n　形状を「フタのみ」にすると、箱の寸法に合うフタだけを出力します。", foreground="#444").grid(row=7, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
         dims = ttk.LabelFrame(middle, text="詳細寸法", padding=10)
         dims.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
@@ -388,11 +389,17 @@ class App(tk.Tk):
         enabled = mode == "box"
         for cb in self.wall_checks:
             cb.configure(state="normal" if enabled else "disabled")
-        self.lid_combo.configure(state="readonly" if enabled else "disabled")
-        if not enabled:
+        lid_allowed = mode in ("box", "lid_only")
+        self.lid_combo.configure(state="readonly" if lid_allowed else "disabled")
+        if not lid_allowed:
             self.lid_mode_var.set("作らない")
+        elif mode == "lid_only" and LID_MODES[self.lid_mode_var.get()] == "none":
+            self.lid_mode_var.set("両方")
         if mode == "baseplate_only":
             self.baseplate_var.set(True)
+            self.baseplate_check.configure(state="disabled")
+        elif mode == "lid_only":
+            self.baseplate_var.set(False)
             self.baseplate_check.configure(state="disabled")
         else:
             self.baseplate_check.configure(state="normal")

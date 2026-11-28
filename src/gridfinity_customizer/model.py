@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 Anchor = Literal["left_back", "right_back", "left_front", "right_front"]
-ShapeMode = Literal["box", "tile", "baseplate_only"]
+ShapeMode = Literal["box", "tile", "baseplate_only", "lid_only"]
 DimensionInputMode = Literal["millimeters", "units_plus_mm"]
 StructureProfile = Literal["lightweight", "robust", "custom"]
 BaseFrameStyle = Literal["lightweight", "robust"]
@@ -95,6 +95,10 @@ class GenerationSettings:
         return self.depth_mm
 
     @property
+    def walls_complete(self) -> bool:
+        return self.walls.back and self.walls.right and self.walls.front and self.walls.left
+
+    @property
     def effective_grid_basis(self) -> GridBasis:
         # The robust (v1.1.5) frame is kept exactly as printed before: its thin
         # top lip would be cut away if its sockets followed the standard grid.
@@ -160,9 +164,13 @@ class GenerationSettings:
             raise ValueError("はがれ防止耳の長さは3.0〜25.0 mmの範囲にしてください。")
         if self.lid_mode not in ("none", "plain", "slit", "both"):
             raise ValueError("フタの種類が不正です。")
+        if self.shape_mode == "lid_only" and self.lid_mode == "none":
+            raise ValueError("「フタのみ」では、フタの種類（スリットなし／スリット付き／両方）を選んでください。")
         if self.lid_mode != "none":
-            if self.shape_mode != "box" or not (self.walls.back and self.walls.right and self.walls.front and self.walls.left):
-                raise ValueError("フタは、形状が箱で四辺すべてに壁があるときだけ作れます。")
+            if self.shape_mode == "box" and not self.walls_complete:
+                raise ValueError("フタは、四辺すべてに壁がある箱にだけ作れます。")
+            if self.shape_mode not in ("box", "lid_only"):
+                raise ValueError("フタは、形状が「箱」か「フタのみ」のときだけ作れます。")
             if not 0.0 <= self.lid_clearance_mm <= 1.0:
                 raise ValueError("フタのすき間は0〜1.0 mmの範囲にしてください。")
             if not 1.0 <= self.lid_plug_depth_mm <= 20.0:
@@ -179,6 +187,10 @@ class GenerationSettings:
             raise ValueError("出力形式を1つ以上選択してください。")
         if self.shape_mode == "baseplate_only":
             self.generate_baseplate = True
+        if self.shape_mode == "lid_only":
+            # The lid is made to fit the box these settings describe; the box
+            # itself and its frame are not written.
+            self.generate_baseplate = False
 
     def to_dict(self) -> dict:
         data = asdict(self)

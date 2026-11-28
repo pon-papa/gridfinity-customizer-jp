@@ -29,7 +29,7 @@
     {
       "name": "generate",
       "title": "寸法を指定して箱・タイル・ベースフレームを作る",
-      "description": "寸法と構造を指定して Gridfinity の箱（box）・壁なしタイル（tile）・ベースフレームのみ（baseplate_only）を作り、保存先に書き出します。寸法は実寸 mm（width_mm / depth_mm）か、ユニット数＋追加 mm（1U = 42 mm。*_units / *_extra_mm）で指定します。外周クリアランスは全体寸法から差し引かれます。structure_profile を選ぶと、壁厚・床厚・角丸・ベースフレーム形式・はがれ防止耳の既定値が画面と同じ値になります（lightweight: 1.9 / 0.225 / 4.0 / lightweight / 耳あり、robust: 1.2 / 1.2 / 1.5 / robust / 耳なし）。出力は <name>_container / _baseplate / _set（3MF）と、_parameters.json・_validation.json・_layout.svg です。同じ名前のファイルが1つでもあれば、overwrite を指定しない限り何も書きません。",
+      "description": "寸法と構造を指定して Gridfinity の箱（box）・壁なしタイル（tile）・ベースフレームのみ（baseplate_only）・フタのみ（lid_only）を作り、保存先に書き出します。寸法は実寸 mm（width_mm / depth_mm）か、ユニット数＋追加 mm（1U = 42 mm。*_units / *_extra_mm）で指定します。外周クリアランスは全体寸法から差し引かれます。structure_profile を選ぶと、壁厚・床厚・角丸・ベースフレーム形式・はがれ防止耳の既定値が画面と同じ値になります（lightweight: 1.9 / 0.225 / 4.0 / lightweight / 耳あり、robust: 1.2 / 1.2 / 1.5 / robust / 耳なし）。出力は <name>_container / _baseplate / _set（3MF）と、_parameters.json・_validation.json・_layout.svg です。同じ名前のファイルが1つでもあれば、overwrite を指定しない限り何も書きません。",
       "command": "generate",
       "access": "write",
       "input_schema": {
@@ -38,8 +38,8 @@
           "name": {"type": "string", "minLength": 1, "maxLength": 60, "description": "作品名。ファイル名の先頭になる"},
           "output_folder": {"type": "string", "minLength": 3, "maxLength": 1000, "x-path": "output_folder",
                             "description": "書き出し先フォルダー（絶対パス）"},
-          "shape": {"type": "string", "enum": ["box", "tile", "baseplate_only"], "default": "box",
-                    "description": "box = 箱／トレー、tile = 壁なしタイル／かさ上げ台、baseplate_only = ベースフレームのみ"},
+          "shape": {"type": "string", "enum": ["box", "tile", "baseplate_only", "lid_only"], "default": "box",
+                    "description": "box = 箱／トレー、tile = 壁なしタイル／かさ上げ台、baseplate_only = ベースフレームのみ、lid_only = その箱に合うフタのみ（lid_mode が必要）"},
           "dimension_input_mode": {"type": "string", "enum": ["millimeters", "units_plus_mm"], "default": "millimeters"},
           "width_mm": {"type": "number", "minimum": 0, "maximum": 600, "description": "横幅 X（millimeters のとき必須）"},
           "depth_mm": {"type": "number", "minimum": 0, "maximum": 600, "description": "奥行 Y（millimeters のとき必須）"},

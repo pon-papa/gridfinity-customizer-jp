@@ -117,6 +117,20 @@ class LidTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.validate()
 
+    def test_lid_only_writes_only_lids(self):
+        s = GenerationSettings(name="t", shape_mode="lid_only", lid_mode="slit",
+                               walls=WallSettings(front=False))      # walls are not used here
+        m = generate_models(s)
+        self.assertIsNone(m.container)
+        self.assertIsNone(m.baseplate)
+        self.assertEqual(set(m.lids), {"lid_slit"})
+        box = generate_models(GenerationSettings(name="t", lid_mode="slit"))
+        np.testing.assert_allclose(m.lids["lid_slit"].vertices, box.lids["lid_slit"].vertices)
+
+    def test_lid_only_needs_a_lid_kind(self):
+        with self.assertRaises(ValueError):
+            GenerationSettings(name="t", shape_mode="lid_only").validate()
+
     def test_old_presets_have_no_lid(self):
         self.assertEqual(GenerationSettings.from_dict({"width_mm": 84.0, "depth_mm": 84.0}).lid_mode, "none")
 

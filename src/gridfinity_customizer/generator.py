@@ -364,7 +364,7 @@ def generate_models(settings: GenerationSettings) -> GeneratedModels:
     cells, xs, ys = layout_cells(settings)
     container = None
     baseplate = None
-    if settings.shape_mode != "baseplate_only":
+    if settings.shape_mode not in ("baseplate_only", "lid_only"):
         container = generate_container(settings, cells)
     if settings.generate_baseplate or settings.shape_mode == "baseplate_only":
         baseplate = generate_baseplate(settings, cells, xs, ys)

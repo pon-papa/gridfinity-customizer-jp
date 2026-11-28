@@ -102,7 +102,7 @@ class CapabilitiesTest(unittest.TestCase):
         code, reply = run("capabilities", {})
         self.assertEqual(code, 0)
         res = reply["result"]
-        self.assertEqual(set(res["shapes"]), {"box", "tile", "baseplate_only"})
+        self.assertEqual(set(res["shapes"]), {"box", "tile", "baseplate_only", "lid_only"})
         self.assertIn("3mf", res["formats"])
         self.assertIn("stl", res["formats"])
         self.assertNotIn("step", res["formats"])
@@ -168,6 +168,16 @@ class GenerateTest(Base):
         kinds = {f["kind"] for f in reply["result"]["files"]}
         self.assertNotIn("container", kinds)
         self.assertIn("baseplate", kinds)
+
+    def test_lid_only(self):
+        code, reply = self.generate(name="lid", shape="lid_only", lid_mode="both", width_mm=42.0, depth_mm=168.0)
+        self.assertEqual(code, 0, reply)
+        kinds = {f["kind"] for f in reply["result"]["files"]}
+        self.assertIn("lid", kinds)
+        self.assertIn("lid_slit", kinds)
+        self.assertFalse(kinds & {"container", "baseplate", "set"})
+        code, reply = self.generate(name="lid2", shape="lid_only")          # lid_mode がない
+        self.assertEqual(code, 1, reply)
 
     def test_step_is_not_offered(self):
         """STEP は未検証なので、CadQuery の有無にかかわらず入口からは出さない。"""
@@ -248,6 +258,7 @@ class ProtectionTest(Base):
                  dict(ear_length_mm=40.0), dict(clearance_total_mm=-0.1),
                  dict(structure_profile="robust", anti_warp_ears=True),
                  dict(shape="baseplate_only", generate_baseplate=False),
+                 dict(shape="lid_only", lid_mode="plain", generate_baseplate=True),
                  dict(shape="cube"), dict(anchor="center"), dict(formats=[]),
                  dict(formats=["3mf", "3mf"]), dict(formats=["obj"]),
                  dict(name=""), dict(name="x" * 61), dict(name="CON"), dict(name="a\u0007b")]

@@ -42,7 +42,7 @@ from gridfinity_customizer.model import (GRID_PITCH_MM, GenerationSettings,  # n
                                          WallSettings)
 from gridfinity_customizer.presets import load_preset, save_preset     # noqa: E402
 
-SHAPES = ("box", "tile", "baseplate_only")
+SHAPES = ("box", "tile", "baseplate_only", "lid_only")
 ANCHORS = ("left_back", "right_back", "left_front", "right_front")
 DIMENSION_MODES = ("millimeters", "units_plus_mm")
 PROFILES = ("lightweight", "robust", "custom")
@@ -134,7 +134,8 @@ def capabilities(args: dict) -> dict:
         "grid_pitch_mm": GRID_PITCH_MM,
         "shapes": {"box": "箱／トレー（壁を個別指定）",
                    "tile": "壁なしタイル／かさ上げ台",
-                   "baseplate_only": "ベースフレームのみ（格子枠）"},
+                   "baseplate_only": "ベースフレームのみ（格子枠）",
+                   "lid_only": "フタのみ（寸法・壁厚・角丸で決まる箱に合うフタ。lid_mode が必要）"},
         "anchors": list(ANCHORS),
         "dimension_input_modes": {"millimeters": "実寸 mm（width_mm / depth_mm）",
                                   "units_plus_mm": "ユニット数＋追加 mm（1U = 42 mm）"},
@@ -274,6 +275,10 @@ def _settings_from_arguments(args: dict) -> tuple[GenerationSettings, list[str]]
     generate_baseplate = _flag(args, "generate_baseplate", COMMON_DEFAULTS["generate_baseplate"])
     if shape == "baseplate_only" and not generate_baseplate:
         raise CliError("invalid_arguments", "baseplate_only ではベースフレームを必ず作ります（generate_baseplate は true）。")
+    if shape == "lid_only":
+        if args.get("generate_baseplate") is True:
+            raise CliError("invalid_arguments", "lid_only ではベースフレームを作りません（generate_baseplate は false）。")
+        generate_baseplate = False
     grid_basis = _choice(args, "grid_basis", GRID_BASES, "requested")
     if grid_basis == "requested" and base_style == "robust" and "grid_basis" in args:
         notes.append("しっかり版のベースフレームでは、格子は v1.2.1 以前の方式（finished）のままです。")
