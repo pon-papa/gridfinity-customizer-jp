@@ -10,7 +10,11 @@ DimensionInputMode = Literal["millimeters", "units_plus_mm"]
 StructureProfile = Literal["lightweight", "robust", "custom"]
 BaseFrameStyle = Literal["lightweight", "robust"]
 GridBasis = Literal["requested", "finished"]
+LidMode = Literal["none", "plain", "slit", "both"]
 GRID_PITCH_MM = 42.0
+# The feet and floor of a box take up about this much; a lid rib deeper than
+# the rest of the box height would hit the floor.
+BASE_FLOOR_MIN_MM = 4.75 + 0.16
 
 
 @dataclass(slots=True)
@@ -63,6 +67,14 @@ class GenerationSettings:
     ear_thickness_mm: float = 0.20
     ear_width_mm: float = 3.0
     ear_length_mm: float = 13.0
+
+    # Lids that drop into the box (see lid.py).  "both" writes both kinds.
+    lid_mode: LidMode = "none"
+    lid_clearance_mm: float = 0.15        # per side, between rib and box wall
+    lid_plug_depth_mm: float = 4.0        # how far the rib reaches into the box
+    lid_fillet_mm: float = 0.5
+    lid_slit_width_mm: float = 5.0
+    lid_slit_length_ratio: float = 0.5    # of the long side
 
     generate_baseplate: bool = True
     export_3mf: bool = True
@@ -146,6 +158,23 @@ class GenerationSettings:
             raise ValueError("はがれ防止耳の幅は1.0〜8.0 mmの範囲にしてください。")
         if not 3.0 <= self.ear_length_mm <= 25.0:
             raise ValueError("はがれ防止耳の長さは3.0〜25.0 mmの範囲にしてください。")
+        if self.lid_mode not in ("none", "plain", "slit", "both"):
+            raise ValueError("フタの種類が不正です。")
+        if self.lid_mode != "none":
+            if self.shape_mode != "box" or not (self.walls.back and self.walls.right and self.walls.front and self.walls.left):
+                raise ValueError("フタは、形状が箱で四辺すべてに壁があるときだけ作れます。")
+            if not 0.0 <= self.lid_clearance_mm <= 1.0:
+                raise ValueError("フタのすき間は0〜1.0 mmの範囲にしてください。")
+            if not 1.0 <= self.lid_plug_depth_mm <= 20.0:
+                raise ValueError("フタのはめ込み深さは1.0〜20 mmの範囲にしてください。")
+            if self.lid_plug_depth_mm > self.height_mm - BASE_FLOOR_MIN_MM:
+                raise ValueError("フタのはめ込み深さが箱の内側の深さを超えています。")
+            if not 0.0 <= self.lid_fillet_mm <= 2.0:
+                raise ValueError("フタのフィレットは0〜2.0 mmの範囲にしてください。")
+            if not 1.0 <= self.lid_slit_width_mm <= 30.0:
+                raise ValueError("スリット幅は1.0〜30 mmの範囲にしてください。")
+            if not 0.1 <= self.lid_slit_length_ratio <= 0.9:
+                raise ValueError("スリットの長さ（長辺に対する割合）は0.1〜0.9にしてください。")
         if not (self.export_3mf or self.export_stl or self.export_step):
             raise ValueError("出力形式を1つ以上選択してください。")
         if self.shape_mode == "baseplate_only":
@@ -182,6 +211,7 @@ class GenerationSettings:
         # Presets saved before the grid fix keep the v1.2.1 grid so that a
         # re-export reproduces what was printed from them.
         copied.setdefault("grid_basis", "finished")
+        copied.setdefault("lid_mode", "none")
         return cls(**copied)
 
     def output_path(self) -> Path:

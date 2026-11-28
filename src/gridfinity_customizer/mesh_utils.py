@@ -157,9 +157,18 @@ def extrude_polygon(poly: Polygon, z0: float, z1: float) -> trimesh.Trimesh:
     return _finalize_constructed_mesh(vertices, faces)
 
 
-def rounded_rect_perimeter(width: float, height: float, radius: float, segments_per_corner: int = 8) -> np.ndarray:
+def rounded_rect_perimeter(width: float, height: float, radius: float, segments_per_corner: int = 8,
+                           corner_ends: bool = False) -> np.ndarray:
+    """Points around a rounded rectangle, counter-clockwise.
+
+    With ``corner_ends=False`` (the original behaviour, kept so that existing
+    shapes do not change) the last point of each corner arc is left out, which
+    makes each straight side lean in by a few hundredths of a millimetre.
+    ``corner_ends=True`` samples both ends of every arc and follows the
+    outline exactly.  Either way the point count does not depend on the radius.
+    """
     radius = max(0.0, min(radius, width / 2 - 1e-6, height / 2 - 1e-6))
-    if radius <= 1e-6:
+    if radius <= 1e-6 and not corner_ends:
         return np.array([
             [width / 2, height / 2],
             [-width / 2, height / 2],
@@ -175,17 +184,19 @@ def rounded_rect_perimeter(width: float, height: float, radius: float, segments_
         (width / 2 - radius, -height / 2 + radius, 270, 360),
     ]
     for cx, cy, a0, a1 in centers:
-        for angle in np.linspace(a0, a1, segments_per_corner, endpoint=False):
+        count = segments_per_corner + 1 if corner_ends else segments_per_corner
+        for angle in np.linspace(a0, a1, count, endpoint=corner_ends):
             rad = math.radians(angle)
             pts.append((cx + radius * math.cos(rad), cy + radius * math.sin(rad)))
     return np.asarray(pts, dtype=float)
 
 
-def loft_rounded_rect(levels: Iterable[tuple[float, float, float, float]], *, cx: float = 0.0, cy: float = 0.0) -> trimesh.Trimesh:
+def loft_rounded_rect(levels: Iterable[tuple[float, float, float, float]], *, cx: float = 0.0, cy: float = 0.0,
+                      corner_ends: bool = False) -> trimesh.Trimesh:
     lv = list(levels)
     if len(lv) < 2:
         raise ValueError("At least two loft levels are required")
-    loops = [rounded_rect_perimeter(w, h, r) + np.array([cx, cy]) for z, w, h, r in lv]
+    loops = [rounded_rect_perimeter(w, h, r, corner_ends=corner_ends) + np.array([cx, cy]) for z, w, h, r in lv]
     n = len(loops[0])
     if any(len(loop) != n for loop in loops):
         raise ValueError("Loft loops must have the same vertex count")
@@ -222,6 +233,7 @@ def loft_rounded_ring(
     *,
     cx: float = 0.0,
     cy: float = 0.0,
+    corner_ends: bool = False,
 ) -> trimesh.Trimesh:
     """Loft a closed rounded-rectangle ring through multiple Z levels.
 
@@ -247,8 +259,8 @@ def loft_rounded_ring(
         # rounded_rect_perimeter is circular at corners.  Use the smaller of
         # the requested X/Y radii; partial cells still receive a valid contour.
         ir = min(inner_rx, inner_ry)
-        outer_loops.append(rounded_rect_perimeter(ow, oh, outer_r) + np.array([cx, cy]))
-        inner_loops.append(rounded_rect_perimeter(iw, ih, ir) + np.array([cx, cy]))
+        outer_loops.append(rounded_rect_perimeter(ow, oh, outer_r, corner_ends=corner_ends) + np.array([cx, cy]))
+        inner_loops.append(rounded_rect_perimeter(iw, ih, ir, corner_ends=corner_ends) + np.array([cx, cy]))
 
     n = len(outer_loops[0])
     if any(len(loop) != n for loop in outer_loops + inner_loops):

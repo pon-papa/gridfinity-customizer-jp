@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import trimesh
@@ -16,6 +16,7 @@ from .mesh_utils import (
     loft_rounded_ring,
     rounded_rectangle,
 )
+from .lid import generate_lid
 from .model import GenerationSettings
 
 GRID_PITCH = 42.0
@@ -44,6 +45,8 @@ class GeneratedModels:
     container: trimesh.Trimesh | None
     baseplate: trimesh.Trimesh | None
     summary: dict
+    # "lid" (plain) and/or "lid_slit", as requested by settings.lid_mode.
+    lids: dict[str, trimesh.Trimesh] = field(default_factory=dict)
 
 
 def layout_cells(settings: GenerationSettings):
@@ -366,6 +369,13 @@ def generate_models(settings: GenerationSettings) -> GeneratedModels:
     if settings.generate_baseplate or settings.shape_mode == "baseplate_only":
         baseplate = generate_baseplate(settings, cells, xs, ys)
 
+    lids: dict[str, trimesh.Trimesh] = {}
+    lid_dims: dict[str, dict] = {}
+    if settings.lid_mode in ("plain", "both"):
+        lids["lid"], lid_dims["lid"] = generate_lid(settings, with_slit=False)
+    if settings.lid_mode in ("slit", "both"):
+        lids["lid_slit"], lid_dims["lid_slit"] = generate_lid(settings, with_slit=True)
+
     summary = {
         "requested_mm": [settings.requested_width_mm, settings.requested_depth_mm, settings.height_mm],
         "finished_mm": [settings.finished_width_mm, settings.finished_depth_mm, settings.height_mm],
@@ -379,7 +389,9 @@ def generate_models(settings: GenerationSettings) -> GeneratedModels:
         "container": _mesh_summary(container),
         "baseplate": _mesh_summary(baseplate),
     }
-    return GeneratedModels(container=container, baseplate=baseplate, summary=summary)
+    for key, mesh in lids.items():
+        summary[key] = dict(_mesh_summary(mesh), dimensions_mm=lid_dims[key])
+    return GeneratedModels(container=container, baseplate=baseplate, summary=summary, lids=lids)
 
 
 def _mesh_summary(mesh: trimesh.Trimesh | None) -> dict | None:

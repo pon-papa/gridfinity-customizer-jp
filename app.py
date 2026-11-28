@@ -51,6 +51,13 @@ BASE_FRAME_STYLES = {
     "しっかり版（太枠）": "robust",
 }
 BASE_FRAME_STYLE_LABEL = {v: k for k, v in BASE_FRAME_STYLES.items()}
+LID_MODES = {
+    "作らない": "none",
+    "フタ（スリットなし）": "plain",
+    "スリット付きフタ": "slit",
+    "両方": "both",
+}
+LID_MODE_LABEL = {v: k for k, v in LID_MODES.items()}
 HEIGHT_PRESETS = ["7", "14", "21", "28", "35", "42", "任意"]
 CADQUERY_AVAILABLE = importlib.util.find_spec("cadquery") is not None
 
@@ -91,6 +98,12 @@ class App(tk.Tk):
         self.base_frame_style_var = tk.StringVar(value="軽量シリーズ（細枠）")
         self.anti_warp_ears_var = tk.BooleanVar(value=True)
         self.grid_standard_var = tk.BooleanVar(value=True)
+        self.lid_mode_var = tk.StringVar(value="作らない")
+        self.lid_clearance_var = tk.StringVar(value="0.15")
+        self.lid_depth_var = tk.StringVar(value="4.0")
+        self.lid_fillet_var = tk.StringVar(value="0.5")
+        self.lid_slit_width_var = tk.StringVar(value="5.0")
+        self.lid_slit_ratio_var = tk.StringVar(value="0.5")
         self.clearance_var = tk.StringVar(value="0.4")
         self.wall_thickness_var = tk.StringVar(value="1.9")
         self.floor_thickness_var = tk.StringVar(value="0.225")
@@ -199,8 +212,11 @@ class App(tk.Tk):
         self.ears_check.grid(row=4, column=0, columnspan=4, sticky="w", pady=(8, 0))
         self.grid_check = ttk.Checkbutton(walls, text="格子を標準位置にする（クリアランス前の寸法で42 mmごとに区切る）", variable=self.grid_standard_var)
         self.grid_check.grid(row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(walls, text="フタ").grid(row=6, column=0, sticky="w", pady=(8, 0))
+        self.lid_combo = ttk.Combobox(walls, textvariable=self.lid_mode_var, values=list(LID_MODES), state="readonly", width=24)
+        self.lid_combo.grid(row=6, column=1, columnspan=3, sticky="ew", padx=(8, 0), pady=(8, 0))
 
-        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。\n　格子のチェックを外すと、v1.2.1以前と同じ格子になります（しっかり版は常にこちら）。", foreground="#444").grid(row=6, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ttk.Label(walls, text="※軽量版は薄床＋細枠。しっかり版はv1.1.5の形状を維持します。\n　壁を全て外すと薄い床だけの壁なしトレーになります。\n　格子のチェックを外すと、v1.2.1以前と同じ格子になります（しっかり版は常にこちら）。\n　フタは四辺に壁がある箱にだけ作れます（天板の厚さ＝壁厚、表の縁は0.5 mmで丸めます）。", foreground="#444").grid(row=7, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
         dims = ttk.LabelFrame(middle, text="詳細寸法", padding=10)
         dims.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
@@ -213,6 +229,11 @@ class App(tk.Tk):
             ("耳の厚さ [mm]", self.ear_thickness_var),
             ("耳の幅 [mm]", self.ear_width_var),
             ("耳の長さ [mm]", self.ear_length_var),
+            ("フタのすき間 片側 [mm]", self.lid_clearance_var),
+            ("フタのはめ込み深さ [mm]", self.lid_depth_var),
+            ("フタのフィレット [mm]", self.lid_fillet_var),
+            ("スリット幅 [mm]", self.lid_slit_width_var),
+            ("スリット長さ（長辺に対する割合）", self.lid_slit_ratio_var),
         ]
         for i, (label, var) in enumerate(labels_vars):
             ttk.Label(dims, text=label).grid(row=i, column=0, sticky="w", pady=2)
@@ -367,6 +388,9 @@ class App(tk.Tk):
         enabled = mode == "box"
         for cb in self.wall_checks:
             cb.configure(state="normal" if enabled else "disabled")
+        self.lid_combo.configure(state="readonly" if enabled else "disabled")
+        if not enabled:
+            self.lid_mode_var.set("作らない")
         if mode == "baseplate_only":
             self.baseplate_var.set(True)
             self.baseplate_check.configure(state="disabled")
@@ -431,6 +455,12 @@ class App(tk.Tk):
             min_partial_cell_mm=float(self.min_partial_var.get()),
             anti_warp_ears=self.anti_warp_ears_var.get(),
             grid_basis="requested" if self.grid_standard_var.get() else "finished",
+            lid_mode=LID_MODES[self.lid_mode_var.get()],
+            lid_clearance_mm=float(self.lid_clearance_var.get()),
+            lid_plug_depth_mm=float(self.lid_depth_var.get()),
+            lid_fillet_mm=float(self.lid_fillet_var.get()),
+            lid_slit_width_mm=float(self.lid_slit_width_var.get()),
+            lid_slit_length_ratio=float(self.lid_slit_ratio_var.get()),
             ear_thickness_mm=float(self.ear_thickness_var.get()), ear_width_mm=float(self.ear_width_var.get()),
             ear_length_mm=float(self.ear_length_var.get()), generate_baseplate=self.baseplate_var.get(),
             export_3mf=self.export_3mf.get(), export_stl=self.export_stl.get(), export_step=self.export_step.get(),
@@ -460,6 +490,12 @@ class App(tk.Tk):
             self.base_frame_style_var.set(BASE_FRAME_STYLE_LABEL.get(s.base_frame_style, "しっかり版（太枠）"))
             self.anti_warp_ears_var.set(s.anti_warp_ears)
             self.grid_standard_var.set(s.grid_basis == "requested")
+            self.lid_mode_var.set(LID_MODE_LABEL.get(s.lid_mode, "作らない"))
+            self.lid_clearance_var.set(str(s.lid_clearance_mm))
+            self.lid_depth_var.set(str(s.lid_plug_depth_mm))
+            self.lid_fillet_var.set(str(s.lid_fillet_mm))
+            self.lid_slit_width_var.set(str(s.lid_slit_width_mm))
+            self.lid_slit_ratio_var.set(str(s.lid_slit_length_ratio))
             self.clearance_var.set(str(s.clearance_total_mm))
             self.wall_thickness_var.set(str(s.wall_thickness_mm))
             self.floor_thickness_var.set(str(s.floor_thickness_mm))
@@ -533,6 +569,8 @@ class App(tk.Tk):
             self.queue.put(("log", f"基準点: {ANCHOR_LABEL[settings.anchor]} / 形状: {MODE_LABEL[settings.shape_mode]}"))
             self.queue.put(("log", f"構造: {STRUCTURE_PROFILE_LABEL[settings.structure_profile]} / ベース: {BASE_FRAME_STYLE_LABEL[settings.base_frame_style]} / 耳: {'あり' if settings.anti_warp_ears else 'なし'}"))
             self.queue.put(("log", "格子: " + ("標準位置（クリアランス前の寸法で区切る）" if settings.effective_grid_basis == "requested" else "v1.2.1以前の方式（完成寸法で区切る）")))
+            if settings.lid_mode != "none":
+                self.queue.put(("log", f"フタ: {LID_MODE_LABEL[settings.lid_mode]}"))
             models = generate_models(settings)
             self.queue.put(("log", json.dumps(models.summary["layout"], ensure_ascii=False)))
             paths = export_all(settings, models, lambda x: self.queue.put(("log", x)))

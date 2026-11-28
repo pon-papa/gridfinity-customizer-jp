@@ -48,6 +48,7 @@ DIMENSION_MODES = ("millimeters", "units_plus_mm")
 PROFILES = ("lightweight", "robust", "custom")
 BASE_FRAME_STYLES = ("lightweight", "robust")
 GRID_BASES = ("requested", "finished")
+LID_MODES = ("none", "plain", "slit", "both")
 # この入口で出せるのは、実機で検証した 3MF / STL だけ。
 # STEP は画面からは出せる（CadQuery があるとき）が、入口では未検証なので出さない。
 FORMATS = ("3mf", "stl")
@@ -69,6 +70,8 @@ COMMON_DEFAULTS = {
     "wall_back": True, "wall_right": True, "wall_front": True, "wall_left": True,
     "generate_baseplate": True, "clearance_total_mm": 0.4, "min_partial_cell_mm": 12.0,
     "ear_thickness_mm": 0.20, "ear_width_mm": 3.0, "ear_length_mm": 13.0,
+    "lid_mode": "none", "lid_clearance_mm": 0.15, "lid_plug_depth_mm": 4.0, "lid_fillet_mm": 0.5,
+    "lid_slit_width_mm": 5.0, "lid_slit_length_ratio": 0.5,
 }
 # 数値の範囲。下限と、アプリにある上限は GenerationSettings.validate() と同じ。
 # アプリに上限が無い項目の上限は、この入口だけの暴走防止（CONNECTOR_LIMIT）。
@@ -85,6 +88,11 @@ LIMITS = {
     "ear_thickness_mm": (0.12, 1.0),
     "ear_width_mm": (1.0, 8.0),
     "ear_length_mm": (3.0, 25.0),
+    "lid_clearance_mm": (0.0, 1.0),
+    "lid_plug_depth_mm": (1.0, 20.0),
+    "lid_fillet_mm": (0.0, 2.0),
+    "lid_slit_width_mm": (1.0, 30.0),
+    "lid_slit_length_ratio": (0.1, 0.9),
 }
 CONNECTOR_LIMIT = ("width_mm", "depth_mm", "width_units", "depth_units", "width_extra_mm",
                    "depth_extra_mm", "height_mm", "clearance_total_mm", "min_partial_cell_mm")
@@ -98,6 +106,8 @@ GENERATE_KEYS = {"name", "output_folder", "shape", "dimension_input_mode", "widt
                  "structure_profile", "base_frame_style", "clearance_total_mm", "wall_thickness_mm",
                  "floor_thickness_mm", "corner_radius_mm", "min_partial_cell_mm", "anti_warp_ears",
                  "ear_thickness_mm", "ear_width_mm", "ear_length_mm", "grid_basis", "generate_baseplate",
+                 "lid_mode", "lid_clearance_mm", "lid_plug_depth_mm", "lid_fillet_mm",
+                 "lid_slit_width_mm", "lid_slit_length_ratio",
                  "formats", "overwrite"}
 PRESET_KEYS = {"preset", "output_folder", "overwrite"}
 
@@ -130,6 +140,8 @@ def capabilities(args: dict) -> dict:
                                   "units_plus_mm": "ユニット数＋追加 mm（1U = 42 mm）"},
         "structure_profiles": {k: dict(v) for k, v in PROFILE_DEFAULTS.items()},
         "base_frame_styles": list(BASE_FRAME_STYLES),
+        "lid_modes": {"none": "フタを作らない", "plain": "フタ（スリットなし）",
+                      "slit": "スリット付きフタ", "both": "両方"},
         "grid_bases": {"requested": "クリアランス前の寸法で42 mm格子を切る（標準位置・既定）",
                        "finished": "v1.2.1以前の方式（完成寸法で格子を切る）"},
         "height_presets_mm": list(HEIGHT_PRESETS_MM),
@@ -141,12 +153,14 @@ def capabilities(args: dict) -> dict:
         "step": {"offered": False, "cadquery_installed": _step_available(),
                  "note": "STEP はこの入口では未検証のため出力しない。必要なら画面から出力する。"},
         "outputs": ["<name>_container.*（箱）", "<name>_baseplate.*（ベースフレーム）",
-                    "<name>_set.3mf（箱とベースを並べたもの）", "<name>_parameters.json",
+                    "<name>_set.3mf（箱とベースを並べたもの）",
+                    "<name>_lid.*（フタ）", "<name>_lid_slit.*（スリット付きフタ）", "<name>_parameters.json",
                     "<name>_validation.json", "<name>_layout.svg"],
         "notes": ["外周クリアランスは、指定した全体寸法から差し引いて完成寸法になる",
                   "旧版（v1.1.5 以前）のプリセットは、しっかり版として読み込まれる",
                   "grid_basis の無い旧プリセットは、v1.2.1以前の格子（finished）で読み込まれる",
                   "しっかり版（robust）のベースフレームでは、格子は常に finished",
+                  "フタは shape が box で四辺すべてに壁があるときだけ作れる。天板の厚さは壁厚と同じ",
                   "connector_limits の上限はこの入口だけの制限（アプリ本体には上限なし）",
                   "STEP はこの入口では出力しない（未検証）。画面からは CadQuery があれば出せる"],
     }
@@ -283,6 +297,12 @@ def _settings_from_arguments(args: dict) -> tuple[GenerationSettings, list[str]]
         corner_radius_mm=_number(args, "corner_radius_mm", pd["corner_radius_mm"]),
         min_partial_cell_mm=_number(args, "min_partial_cell_mm", COMMON_DEFAULTS["min_partial_cell_mm"]),
         anti_warp_ears=ears, grid_basis=grid_basis,
+        lid_mode=_choice(args, "lid_mode", LID_MODES, COMMON_DEFAULTS["lid_mode"]),
+        lid_clearance_mm=_number(args, "lid_clearance_mm", COMMON_DEFAULTS["lid_clearance_mm"]),
+        lid_plug_depth_mm=_number(args, "lid_plug_depth_mm", COMMON_DEFAULTS["lid_plug_depth_mm"]),
+        lid_fillet_mm=_number(args, "lid_fillet_mm", COMMON_DEFAULTS["lid_fillet_mm"]),
+        lid_slit_width_mm=_number(args, "lid_slit_width_mm", COMMON_DEFAULTS["lid_slit_width_mm"]),
+        lid_slit_length_ratio=_number(args, "lid_slit_length_ratio", COMMON_DEFAULTS["lid_slit_length_ratio"]),
         ear_thickness_mm=_number(args, "ear_thickness_mm", COMMON_DEFAULTS["ear_thickness_mm"]),
         ear_width_mm=_number(args, "ear_width_mm", COMMON_DEFAULTS["ear_width_mm"]),
         ear_length_mm=_number(args, "ear_length_mm", COMMON_DEFAULTS["ear_length_mm"]),
@@ -374,7 +394,7 @@ def _produce(settings: GenerationSettings, folder: Path, overwrite: bool, notes:
         files.append({"kind": kind, "format": target.suffix.lstrip(".").lower(),
                       "path": str(target), "bytes": target.stat().st_size})
     summary = models.summary
-    meshes = {k: summary[k] for k in ("container", "baseplate") if summary.get(k)}
+    meshes = {k: summary[k] for k in ("container", "baseplate", "lid", "lid_slit") if summary.get(k)}
     return {
         "status": "READY",
         "name": settings.name,

@@ -10,6 +10,7 @@
 - `app.py` — 画面（Tkinter）
 - `src/gridfinity_customizer/cli.py` — プリセット JSON から生成する CLI
 - `presets/sample_*.json` — 見本プリセット
+- `src/gridfinity_customizer/lid.py` — フタ（スリットなし／スリット付き）
 - `selftest.py` — 3MF/STL の実生成試験（出力は OS の一時フォルダー）
 
 ```
@@ -44,4 +45,4 @@ AI（MCP クライアント）や自動化から使いたい場合だけ、別�
 - 生成は画面と同じ処理です。プリセットは読むだけで、同じ名前のファイルは
   `overwrite` を指定しない限り上書きしません
 
-試験: `.venv\Scripts\python.exe -B tests\test_tooldock_cli.py` / `.venv\Scripts\python.exe -B tests\test_grid_basis.py`
+試験: `.venv\Scripts\python.exe -B tests\test_tooldock_cli.py` / `.venv\Scripts\python.exe -B tests\test_grid_basis.py` / `.venv\Scripts\python.exe -B tests\test_lid.py`

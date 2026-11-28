@@ -347,6 +347,10 @@ def export_all(settings: GenerationSettings, models: GeneratedModels, log=lambda
                 ],
             )
             written.append(p)
+        for key, mesh in models.lids.items():
+            p = out / f"{base}_{key}.3mf"
+            write_3mf(p, f"{base}_{key}", [(key, mesh, (0.0, 0.0, 0.0))])
+            written.append(p)
 
     if settings.export_stl:
         if models.container is not None:
@@ -356,6 +360,10 @@ def export_all(settings: GenerationSettings, models: GeneratedModels, log=lambda
         if models.baseplate is not None:
             p = out / f"{base}_baseplate.stl"
             write_binary_stl(p, models.baseplate, f"{base}_baseplate")
+            written.append(p)
+        for key, mesh in models.lids.items():
+            p = out / f"{base}_{key}.stl"
+            write_binary_stl(p, mesh, f"{base}_{key}")
             written.append(p)
 
     if settings.export_step:
@@ -372,6 +380,8 @@ def export_all(settings: GenerationSettings, models: GeneratedModels, log=lambda
             p = out / f"{base}_baseplate.step"
             export_step(shape, p)
             written.append(p)
+        if models.lids:
+            log("フタのSTEP出力には未対応です（3MF／STLで出力しました）。")
 
     p_json = out / f"{base}_parameters.json"
     p_json.write_text(json.dumps(settings.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
